@@ -1,40 +1,108 @@
-# The Hub Coworking: Data and Business Questions
+# The Hub Coworking: database and data-access layer
 
-Starter materials for the **Database Fundamentals** applied lab. Read the lab brief
-alongside these files; it explains the business and how your work is assessed.
-There is no starter code: you design and build the database from the brief.
+Database Fundamentals applied lab. A PostgreSQL schema that makes a double-booked room or
+desk impossible, seed data cleaned from the CSV exports, SQL answers to the business
+questions, and a Java JDBC data-access layer for members and bookings.
 
-## What you are given
+## What is here
 
-- `data/bookings.csv`, `data/invoices.csv`, `data/plans.csv`, `data/plan_changes.csv`: today's records.
-- `BUSINESS_QUESTIONS.md`: the questions your database and SQL must answer, and the
-  rule it must enforce. Your schema and queries are checked against it.
+| Path | Contents |
+|---|---|
+| `MODEL.md` | Conceptual and logical ERDs, rules the diagrams cannot show, the ambiguity log |
+| `sql/01_schema.sql` | Tables, constraints and the audit trigger |
+| `sql/02_seed.sql` | Loads `data/*.csv` with `\copy`, cleans it and applies the ambiguity-log decisions |
+| `sql/03_checks.sql` | PASS/FAIL checks of the seed data and every rule; rolls back, so it changes nothing |
+| `sql/04_answers.sql` | Answers to the questions in `BUSINESS_QUESTIONS.md`, each with a note |
+| `java/` | Maven project: repositories, runnable demo, integration tests |
+| `data/`, `BUSINESS_QUESTIONS.md` | The starter exports and questions, unchanged |
 
-The files are exports from how the business keeps its records today. They are messy
-on purpose. Read them before you design anything: they show what goes wrong when the
-data lives this way.
+## Requirements
 
-## Setting up PostgreSQL
+- PostgreSQL 17 or later, with the `citext` and `btree_gist` extensions (included in the
+  standard installers and the official Docker image).
+- JDK 21 or later and Maven 3.9 or later.
+- `psql`, `createdb` and `dropdb` on the PATH. On Windows they are in
+  `C:\Program Files\PostgreSQL\<version>\bin`.
 
-The lab uses **PostgreSQL**. The quickest setup is Docker:
+PostgreSQL can also run in Docker:
 
 ```bash
 docker run --name labdb -e POSTGRES_PASSWORD=lab -p 5432:5432 -d postgres:17
 ```
 
-Then connect with any client (psql, IntelliJ's database tool, DBeaver) to
-`localhost:5432`, user `postgres`, password `lab`. Load the CSV files with your
-client's import tool or with `\copy` in psql.
+## 1. Build the database
 
-## What you hand in
+Run these from the repository root: the seed reads `data/*.csv` by relative path.
 
-See the lab brief for the full list. In short:
+```bash
+createdb -U postgres The_Hub_Coworking
+psql -U postgres -d The_Hub_Coworking -1 -f sql/01_schema.sql
+psql -U postgres -d The_Hub_Coworking -1 -f sql/02_seed.sql
+```
 
-1. **MODEL.md**, committed before you write any schema: your draft ERD and your
-   ambiguity log. Your reviewer reads it, and when it was committed, in the live review.
-2. Your schema (DDL) and seed-data scripts. Your constraints must make a double-booked room or desk impossible.
-3. Your SQL answers to every question in `BUSINESS_QUESTIONS.md`, each with a one-line note.
-4. A Java data-access layer over JDBC for two of your entities, with full create, read,
-   update and delete and a small runnable demo. Every query must use parameters: never
-   build SQL by pasting values into a string.
-5. Your design rationale and one improvement beyond the brief.
+`-1` runs each file as one transaction, so a failure leaves nothing half-built. To start
+again, run `dropdb -U postgres The_Hub_Coworking` and repeat the three commands.
+
+## 2. Check it
+
+```bash
+psql -U postgres -d The_Hub_Coworking -f sql/03_checks.sql
+```
+
+Every line should say `PASS`. Run it on a freshly seeded database: one check counts the
+audit rows the seed writes, and the Java demo adds more.
+
+## 3. Answer the business questions
+
+```bash
+psql -U postgres -d The_Hub_Coworking -f sql/04_answers.sql
+```
+
+## 4. Java data-access layer
+
+Connection details come from environment variables and never appear in code.
+
+| Variable | Used by | Value |
+|---|---|---|
+| `HUB_DB_URL` | demo | `jdbc:postgresql://localhost:5432/The_Hub_Coworking` |
+| `HUB_TEST_DB_URL` | tests | `jdbc:postgresql://localhost:5432/hub_coworking_test` |
+| `HUB_DB_USER` | both | `postgres` |
+| `HUB_DB_PASSWORD` | both | your password |
+
+Set them in the terminal you run Maven from. PowerShell: `$env:HUB_DB_USER = "postgres"`;
+bash: `export HUB_DB_USER=postgres`.
+
+### Tests
+
+The tests are integration tests against a running PostgreSQL. They use a separate
+database, rebuilt from `sql/01_schema.sql` before every test, and refuse to wipe any
+database whose name does not end in `_test`.
+
+```bash
+createdb -U postgres hub_coworking_test
+mvn -f java/pom.xml verify
+```
+
+The coverage report is written to `java/target/site/jacoco/index.html`.
+
+### Demo
+
+Needs the seeded database from step 1.
+
+```bash
+mvn -q -f java/pom.xml compile exec:java
+```
+
+It creates, reads, updates and deletes a member and a booking, then retries export
+booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer reports as
+`DoubleBookingException`. It removes its own rows, but the audit rows it causes stay in
+`change_record`: reseed before running the checks again.
+
+### How the layer is built
+
+- `StaffConnectionSource` opens connections with `hub.staff_id` set, so the audit trigger
+  records which staff member made each change.
+- `JdbcMemberRepository` and `JdbcBookingRepository` implement full create, read, update
+  and delete with parameterised statements and try-with-resources only.
+- Failures surface as `DataAccessException`, or as the subtypes `RecordNotFoundException`
+  and `DoubleBookingException` that callers can act on.
