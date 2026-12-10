@@ -129,8 +129,13 @@ erDiagram
 | Bookings start on a whole hour | Check that the start time has no minutes or seconds |
 | A plan has at most one price starting on any date | Unique key on (plan, start date) in Plan price |
 | A member holds at most one membership on any date | Exclusion constraint: no overlapping date ranges for the same member |
+| A membership ends after it starts | Check that the end date, when set, is later than the start date |
+| A member's email is unique, whatever its letter case | Unique key on a case-insensitive email column |
 | A note is about exactly one member or exactly one company | Check that exactly one of the two references is set |
-| Money amounts are positive and plans include zero or more hours | Check constraints |
+| An invoice's billing month is written as the first day of the month | Check that the date equals the start of its month |
+| A membership is billed at most once per month | Unique key on (membership, billing month) in Invoice |
+| Fees and invoice amounts are positive; included hours and the extra-hour rate are zero or more | Check constraints |
+| Every change to a booking, price or membership names the staff member who made it | Audit trigger refuses the change when no staff member is set |
 | Invoice and plan values come from fixed lists (ISSUED or PAID, ROOM or DESK, PHYSICAL or VIRTUAL) | Check constraints |
 
 ## History and audit
@@ -180,6 +185,7 @@ erDiagram
 | I2 | Bright moved to STUDIO on 15 January but was billed the full STUDIO fee for January | Billing uses the plan held on the issue date, with no partial-month adjustment | Matches what was actually billed and is consistent with I1 |
 | I3 | Store the amount, or calculate it from the price? | Store it | It is what was billed; a difference from the plan price is evidence in a dispute |
 | I4 | Which invoice statuses exist? | ISSUED and PAID only | They are the only ones in use |
+| I5 | Can a membership be invoiced twice for the same month? | No; one invoice per membership per month | A second bill for the same month would charge the member twice; corrections would need a credit note, which the brief does not ask for |
 
 ### Members and companies
 
