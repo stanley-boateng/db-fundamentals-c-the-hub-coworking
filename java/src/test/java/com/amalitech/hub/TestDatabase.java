@@ -11,7 +11,6 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
-import org.postgresql.ds.PGSimpleDataSource;
 
 final class TestDatabase {
 
@@ -27,11 +26,7 @@ final class TestDatabase {
     }
 
     static DataSource dataSource() {
-        PGSimpleDataSource dataSource = new PGSimpleDataSource();
-        dataSource.setUrl(requiredEnvironment("HUB_TEST_DB_URL"));
-        dataSource.setUser(requiredEnvironment("HUB_DB_USER"));
-        dataSource.setPassword(requiredEnvironment("HUB_DB_PASSWORD"));
-        return dataSource;
+        return EnvironmentDataSource.create("HUB_TEST_DB_URL");
     }
 
     static void rebuild() {
@@ -124,13 +119,5 @@ final class TestDatabase {
             throw new IllegalStateException("System property " + SCHEMA_FILE_PROPERTY + " is not set");
         }
         return Path.of(path);
-    }
-
-    private static String requiredEnvironment(String name) {
-        String value = System.getenv(name);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Environment variable " + name + " is not set");
-        }
-        return value;
     }
 }
