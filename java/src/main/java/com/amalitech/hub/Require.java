@@ -1,5 +1,8 @@
 package com.amalitech.hub;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+
 /** Input checks shared by the records, so each rule is written once. */
 final class Require {
 
@@ -21,6 +24,12 @@ final class Require {
     static void positiveIfPresent(Integer value, String field) {
         if (value != null) {
             positive(value, field);
+        }
+    }
+
+    static void wholeHour(LocalDateTime value, String field) {
+        if (value == null || !value.equals(value.truncatedTo(ChronoUnit.HOURS))) {
+            throw new IllegalArgumentException(field + " must be a whole hour, was " + value);
         }
     }
 }

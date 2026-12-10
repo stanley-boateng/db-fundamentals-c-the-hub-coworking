@@ -1,0 +1,28 @@
+package com.amalitech.hub;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.Test;
+
+class NewBookingTest {
+
+    @Test
+    void hourNotOnTheHour_IsRejected() {
+        LocalDateTime halfPast = LocalDateTime.of(2025, 3, 3, 10, 30);
+
+        assertThrows(IllegalArgumentException.class, () -> new NewBooking(1, 1, halfPast));
+    }
+
+    @Test
+    void missingHour_IsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> new NewBooking(1, 1, null));
+    }
+
+    @Test
+    void memberIdBelowOne_IsRejected() {
+        LocalDateTime hour = LocalDateTime.of(2025, 3, 3, 10, 0);
+
+        assertThrows(IllegalArgumentException.class, () -> new NewBooking(0, 1, hour));
+    }
+}
