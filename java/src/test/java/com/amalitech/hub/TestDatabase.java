@@ -43,6 +43,11 @@ final class TestDatabase {
                 "INSERT INTO staff (full_name) VALUES (?) RETURNING staff_id", fullName);
     }
 
+    static int insertCompany(String name) {
+        return insertReturningId(
+                "INSERT INTO company (name) VALUES (?) RETURNING company_id", name);
+    }
+
     static int insertResource(String name, String resourceType) {
         return insertReturningId(
                 "INSERT INTO resource (name, resource_type) VALUES (?, ?) RETURNING resource_id",
