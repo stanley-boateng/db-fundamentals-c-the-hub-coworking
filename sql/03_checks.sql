@@ -9,6 +9,142 @@ SELECT set_config('hub.staff_id', staff_id::text, true) FROM check_staff;
 
 DO $$
 DECLARE
+    mismatches text;
+BEGIN
+    SELECT string_agg(format('%s: expected %s, found %s', name, expected, actual), '; ')
+    INTO mismatches
+    FROM (VALUES
+        ('member', 8, (SELECT count(*) FROM member)),
+        ('membership', 10, (SELECT count(*) FROM membership)),
+        ('booking', 45, (SELECT count(*) FROM booking)),
+        ('invoice', 16, (SELECT count(*) FROM invoice)),
+        ('note', 5, (SELECT count(*) FROM note)),
+        ('plan_price', 3, (SELECT count(*) FROM plan_price))
+    ) AS seeded (name, expected, actual)
+    WHERE expected <> actual;
+
+    IF mismatches IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL: seed row counts wrong: %', mismatches;
+    END IF;
+    RAISE NOTICE 'PASS: the seed loaded the expected number of rows';
+END $$;
+
+DO $$
+DECLARE
+    violated text;
+BEGIN
+    INSERT INTO booking (member_id, resource_id, hour_starting)
+    SELECT m.member_id, r.resource_id, TIMESTAMP '2025-02-20 11:00'
+    FROM member m, resource r
+    WHERE m.email = 'zainab@sahelfoods.com' AND r.name = 'Room A';
+
+    RAISE EXCEPTION 'FAIL: export booking #45 (the double booking) was accepted';
+EXCEPTION WHEN unique_violation THEN
+    GET STACKED DIAGNOSTICS violated = CONSTRAINT_NAME;
+    IF violated <> 'booking_one_per_resource_hour' THEN
+        RAISE EXCEPTION 'FAIL: refused by % instead of booking_one_per_resource_hour', violated;
+    END IF;
+    RAISE NOTICE 'PASS: export booking #45 (the double booking) is refused';
+END $$;
+
+DO $$
+DECLARE
+    holder text;
+BEGIN
+    SELECT m.email INTO holder
+    FROM booking b
+    JOIN member m ON m.member_id = b.member_id
+    JOIN resource r ON r.resource_id = b.resource_id
+    WHERE r.name = 'Room A' AND b.hour_starting = '2025-02-20 11:00';
+
+    IF holder IS DISTINCT FROM 'nii@armahdigital.com' THEN
+        RAISE EXCEPTION 'FAIL: Room A at 2025-02-20 11:00 is held by %, not Nii', holder;
+    END IF;
+    RAISE NOTICE 'PASS: Room A at 2025-02-20 11:00 stays with Nii (booking #44)';
+END $$;
+
+DO $$
+DECLARE
+    outside int;
+BEGIN
+    SELECT count(*) INTO outside
+    FROM invoice i
+    JOIN membership ms ON ms.membership_id = i.membership_id
+    WHERE NOT daterange(ms.valid_from, ms.valid_to, '[)') @> i.issued_on;
+
+    IF outside <> 0 THEN
+        RAISE EXCEPTION 'FAIL: % invoices were issued outside their membership''s dates', outside;
+    END IF;
+    RAISE NOTICE 'PASS: every invoice was issued while its membership was in force';
+END $$;
+
+DO $$
+DECLARE
+    mismatched int;
+BEGIN
+    SELECT count(*) INTO mismatched
+    FROM invoice i
+    JOIN membership ms ON ms.membership_id = i.membership_id
+    LEFT JOIN LATERAL (
+        SELECT pp.monthly_fee_ghs
+        FROM plan_price pp
+        WHERE pp.plan_id = ms.plan_id AND pp.valid_from <= i.issued_on
+        ORDER BY pp.valid_from DESC
+        LIMIT 1
+    ) price ON true
+    WHERE i.amount_ghs IS DISTINCT FROM price.monthly_fee_ghs;
+
+    IF mismatched <> 0 THEN
+        RAISE EXCEPTION 'FAIL: % invoices differ from the price in force on their issue date',
+            mismatched;
+    END IF;
+    RAISE NOTICE 'PASS: every invoice matches the price in force on its issue date';
+END $$;
+
+DO $$
+DECLARE
+    january_plan text;
+    february_plan text;
+BEGIN
+    SELECT p.code INTO january_plan
+    FROM invoice i
+    JOIN membership ms ON ms.membership_id = i.membership_id
+    JOIN plan p ON p.plan_id = ms.plan_id
+    WHERE i.invoice_no = 'INV-003';
+
+    SELECT p.code INTO february_plan
+    FROM invoice i
+    JOIN membership ms ON ms.membership_id = i.membership_id
+    JOIN plan p ON p.plan_id = ms.plan_id
+    WHERE i.invoice_no = 'INV-004';
+
+    IF january_plan IS DISTINCT FROM 'RESIDENT' OR february_plan IS DISTINCT FROM 'FLEX' THEN
+        RAISE EXCEPTION 'FAIL: Zainab''s invoices are under % and %, expected RESIDENT and FLEX',
+            january_plan, february_plan;
+    END IF;
+    RAISE NOTICE 'PASS: Zainab''s January invoice is under RESIDENT and February''s under FLEX';
+END $$;
+
+DO $$
+DECLARE
+    by_manager int;
+    total int;
+BEGIN
+    SELECT count(*) INTO total FROM change_record;
+    SELECT count(*) INTO by_manager
+    FROM change_record cr
+    JOIN staff s ON s.staff_id = cr.changed_by
+    WHERE s.full_name = 'Hub Manager' AND cr.action = 'INSERT';
+
+    IF total <> 58 OR by_manager <> 58 THEN
+        RAISE EXCEPTION 'FAIL: expected 58 import records by Hub Manager, found % of %',
+            by_manager, total;
+    END IF;
+    RAISE NOTICE 'PASS: the import is audited: 58 inserts recorded under Hub Manager';
+END $$;
+
+DO $$
+DECLARE
     check_member_id int;
     check_room_id int;
     violated text;
