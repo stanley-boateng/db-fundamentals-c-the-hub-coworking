@@ -116,7 +116,8 @@ final class TestDatabase {
     private static Path schemaFile() {
         String path = System.getProperty(SCHEMA_FILE_PROPERTY);
         if (path == null) {
-            throw new IllegalStateException("System property " + SCHEMA_FILE_PROPERTY + " is not set");
+            throw new IllegalStateException(
+                    "System property " + SCHEMA_FILE_PROPERTY + " is not set");
         }
         return Path.of(path);
     }

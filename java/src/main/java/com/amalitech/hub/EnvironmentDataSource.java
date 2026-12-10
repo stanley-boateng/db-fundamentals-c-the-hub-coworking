@@ -12,7 +12,10 @@ final class EnvironmentDataSource {
     private EnvironmentDataSource() {
     }
 
-    /** Reads the JDBC URL from the named variable, and the user and password from the shared ones. */
+    /**
+     * Reads the JDBC URL from the named variable, and the user and password from the shared
+     * variables.
+     */
     static DataSource create(String urlVariable) {
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(required(urlVariable));

@@ -45,33 +45,44 @@ public final class HubDemo {
     }
 
     private void showMemberLifecycle() {
-        Member created = members.create(new NewMember(null, "Demo Member", DEMO_EMAIL));
-        int memberId = created.memberId();
+        int memberId = members.create(new NewMember(null, "Demo Member", DEMO_EMAIL)).memberId();
         System.out.println("Created member " + memberId);
-        System.out.println("Read member " + memberId + ", found: "
-                + members.findById(memberId).isPresent());
-        members.update(new Member(memberId, null, "Demo Member Renamed", DEMO_EMAIL));
-        System.out.println("Updated member " + memberId);
-        members.delete(memberId);
-        System.out.println("Deleted member " + memberId + ", still present: "
-                + members.findById(memberId).isPresent());
+        try {
+            System.out.println("Read member " + memberId + ", found: "
+                    + members.findById(memberId).isPresent());
+            members.update(new Member(memberId, null, "Demo Member Renamed", DEMO_EMAIL));
+            System.out.println("Updated member " + memberId);
+        } finally {
+            members.delete(memberId);
+            System.out.println("Deleted member " + memberId + ", still present: "
+                    + members.findById(memberId).isPresent());
+        }
     }
 
     private void showBookingLifecycle(int roomBId) {
-        Member booker = members.create(new NewMember(null, "Demo Member", DEMO_EMAIL));
-        Booking created = bookings.create(new NewBooking(booker.memberId(), roomBId, DEMO_HOUR));
-        int bookingId = created.bookingId();
+        int bookerId = members.create(new NewMember(null, "Demo Member", DEMO_EMAIL)).memberId();
+        try {
+            showBookingSteps(bookerId, roomBId);
+        } finally {
+            members.delete(bookerId);
+        }
+    }
+
+    private void showBookingSteps(int bookerId, int roomBId) {
+        int bookingId = bookings.create(new NewBooking(bookerId, roomBId, DEMO_HOUR)).bookingId();
         System.out.println("Created booking " + bookingId + " for resource " + roomBId
                 + " at " + DEMO_HOUR);
-        System.out.println("Read booking " + bookingId + ", found: "
-                + bookings.findById(bookingId).isPresent());
-        LocalDateTime nextHour = DEMO_HOUR.plusHours(1);
-        bookings.update(new Booking(bookingId, booker.memberId(), roomBId, nextHour));
-        System.out.println("Moved booking " + bookingId + " to " + nextHour);
-        bookings.delete(bookingId);
-        System.out.println("Deleted booking " + bookingId + ", still present: "
-                + bookings.findById(bookingId).isPresent());
-        members.delete(booker.memberId());
+        try {
+            System.out.println("Read booking " + bookingId + ", found: "
+                    + bookings.findById(bookingId).isPresent());
+            LocalDateTime nextHour = DEMO_HOUR.plusHours(1);
+            bookings.update(new Booking(bookingId, bookerId, roomBId, nextHour));
+            System.out.println("Moved booking " + bookingId + " to " + nextHour);
+        } finally {
+            bookings.delete(bookingId);
+            System.out.println("Deleted booking " + bookingId + ", still present: "
+                    + bookings.findById(bookingId).isPresent());
+        }
     }
 
     private void showBooking45Refused(int roomAId) {

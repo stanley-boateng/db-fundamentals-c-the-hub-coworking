@@ -70,6 +70,7 @@ public final class JdbcMemberRepository implements MemberRepository {
 
     @Override
     public Optional<Member> findByEmail(String email) {
+        Require.text(email, "email");
         try (Connection connection = connections.open();
              PreparedStatement statement = connection.prepareStatement(SELECT_BY_EMAIL)) {
             statement.setString(1, email);

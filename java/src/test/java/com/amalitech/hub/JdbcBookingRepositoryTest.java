@@ -178,6 +178,7 @@ class JdbcBookingRepositoryTest {
 
     @Test
     void createUpdateAndDelete_AreAuditedUnderConfiguredStaff() {
+        TestDatabase.insertStaff("Other Staff");
         int staffId = TestDatabase.insertStaff("Test Staff");
         JdbcBookingRepository sut = new JdbcBookingRepository(
                 new StaffConnectionSource(TestDatabase.dataSource(), staffId));

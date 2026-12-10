@@ -10,7 +10,11 @@ public interface MemberRepository {
 
     Optional<Member> findById(int memberId);
 
-    /** Finds a member by email, ignoring letter case. */
+    /**
+     * Finds a member by email, ignoring letter case.
+     *
+     * @throws IllegalArgumentException if the email is null or blank
+     */
     Optional<Member> findByEmail(String email);
 
     /** Returns every member in ID order. */

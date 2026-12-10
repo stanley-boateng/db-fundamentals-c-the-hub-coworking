@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -127,6 +128,32 @@ class JdbcMemberRepositoryTest {
         JdbcMemberRepository sut = newRepository();
 
         assertThrows(RecordNotFoundException.class, () -> sut.delete(UNKNOWN_ID));
+    }
+
+    @Test
+    void delete_IsRefused_WhenMemberHasBookings() {
+        int staffId = TestDatabase.insertStaff("Test Staff");
+        ConnectionSource connections =
+                new StaffConnectionSource(TestDatabase.dataSource(), staffId);
+        JdbcMemberRepository sut = new JdbcMemberRepository(connections);
+        Member booker = sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
+        int roomId = TestDatabase.insertResource("Room B", "ROOM");
+        new JdbcBookingRepository(connections).create(
+                new NewBooking(booker.memberId(), roomId, LocalDateTime.of(2025, 3, 3, 10, 0)));
+
+        DataAccessException result = assertThrows(DataAccessException.class,
+                () -> sut.delete(booker.memberId()));
+
+        assertAll(
+                () -> assertEquals(DataAccessException.class, result.getClass()),
+                () -> assertTrue(sut.findById(booker.memberId()).isPresent()));
+    }
+
+    @Test
+    void findByEmail_RejectsBlankEmail() {
+        JdbcMemberRepository sut = newRepository();
+
+        assertThrows(IllegalArgumentException.class, () -> sut.findByEmail(" "));
     }
 
     @Test
