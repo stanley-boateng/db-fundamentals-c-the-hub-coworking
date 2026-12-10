@@ -101,8 +101,22 @@ booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer r
 ### How the layer is built
 
 - `StaffConnectionSource` opens connections with `hub.staff_id` set, so the audit trigger
-  records which staff member made each change.
+  records which staff member made each booking, plan price or membership change. Member
+  changes are not audited.
 - `JdbcMemberRepository` and `JdbcBookingRepository` implement full create, read, update
   and delete with parameterised statements and try-with-resources only.
 - Failures surface as `DataAccessException`, or as the subtypes `RecordNotFoundException`
   and `DoubleBookingException` that callers can act on.
+
+### Design decisions
+
+- **Unchecked exceptions.** Callers cannot recover from most database failures, so they are
+  not forced to catch them. The two outcomes a caller can act on have their own subtypes.
+- **No logging framework.** The layer reports failures by exception, keeping the original
+  cause and naming the operation and record ID, never personal data. Only the demo prints.
+- **Tests against a real database.** The rules worth testing live in the schema (unique
+  keys, foreign keys, the audit trigger), so a fake database would prove nothing. Failure
+  paths are tested with fakes and need no database.
+- **No connection pool.** `hub.staff_id` is set for the whole session; a pool would hand
+  the next caller a connection still carrying the previous staff ID.
+- **Four-space indentation,** the Maven and IntelliJ default, used throughout.
