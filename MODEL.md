@@ -49,72 +49,73 @@ erDiagram
     COMPANY |o--o{ NOTE : has
 
     COMPANY {
-        bigint company_id PK
+        int company_id PK
         text name UK
     }
     MEMBER {
-        bigint member_id PK
-        bigint company_id FK "nullable"
+        int member_id PK
+        int company_id FK "nullable"
         text full_name
         citext email UK
     }
     PLAN {
-        bigint plan_id PK
+        int plan_id PK
         text code UK "FLEX RESIDENT STUDIO VIRTUAL"
         text kind "PHYSICAL or VIRTUAL"
     }
     PLAN_PRICE {
-        bigint plan_id PK, FK
-        date valid_from PK
+        int plan_price_id PK
+        int plan_id FK "UK with valid_from"
+        date valid_from "UK with plan_id"
         numeric monthly_fee_ghs
         int included_room_hours
         numeric extra_room_hour_ghs
     }
     MEMBERSHIP {
-        bigint membership_id PK
-        bigint member_id FK
-        bigint plan_id FK
+        int membership_id PK
+        int member_id FK
+        int plan_id FK
         date valid_from
         date valid_to "null means current"
     }
     RESOURCE {
-        bigint resource_id PK
+        int resource_id PK
         text name UK
         text resource_type "ROOM or DESK"
     }
     BOOKING {
-        bigint booking_id PK
-        bigint member_id FK
-        bigint resource_id FK "UK with hour_starting"
+        int booking_id PK
+        int member_id FK
+        int resource_id FK "UK with hour_starting"
         timestamp hour_starting "UK with resource_id"
     }
     INVOICE {
-        bigint invoice_id PK
+        int invoice_id PK
         text invoice_no UK
-        bigint membership_id FK
+        int membership_id FK
         date billing_month "first day of month"
         date issued_on
         numeric amount_ghs
         text status "ISSUED or PAID"
     }
     STAFF {
-        bigint staff_id PK
+        int staff_id PK
         text full_name
     }
     CHANGE_RECORD {
-        bigint change_id PK
+        int change_id PK
         text table_name
-        bigint row_id
+        int row_id
         text action "INSERT UPDATE DELETE"
         jsonb old_values
         jsonb new_values
-        bigint changed_by FK
+        int changed_by FK
         timestamptz changed_at
     }
     NOTE {
-        bigint note_id PK
-        bigint member_id FK "exactly one of member or company"
-        bigint company_id FK "exactly one of member or company"
+        int note_id PK
+        int member_id FK "exactly one of member or company"
+        int company_id FK "exactly one of member or company"
         jsonb body
         timestamptz created_at
     }
@@ -126,6 +127,7 @@ erDiagram
 |---|---|
 | A room or desk is never booked twice for the same hour | Unique key on (resource, hour) in Booking |
 | Bookings start on a whole hour | Check that the start time has no minutes or seconds |
+| A plan has at most one price starting on any date | Unique key on (plan, start date) in Plan price |
 | A member holds at most one membership on any date | Exclusion constraint: no overlapping date ranges for the same member |
 | A note is about exactly one member or exactly one company | Check that exactly one of the two references is set |
 | Money amounts are positive and plans include zero or more hours | Check constraints |
@@ -141,6 +143,13 @@ erDiagram
 | The virtual-office membership coming soon | A new Plan row of kind VIRTUAL, with no new tables |
 
 ## Ambiguity log
+
+### Keys
+
+| # | What was unclear | Decision | Why |
+|---|---|---|---|
+| K1 | How large must the keys be? | int, not bigint | About 10,000 bookings a year (5 resources, 8 hours, 260 weekdays); int's limit of about 2.1 billion lasts far beyond any need, keeps keys and indexes small, and maps to Java int |
+| K2 | How is a plan price identified? | Its own ID, with plan and start date kept unique | Every audited row then has a single int ID for the change record; the unique key still allows only one price per plan per start date |
 
 ### Bookings
 
