@@ -10,8 +10,8 @@ import javax.sql.DataSource;
  * Opens connections on behalf of one staff member, so the database's audit trigger
  * records that person against every change made through them.
  *
- *  <p>The setting lasts for the whole session. A connection pool would hand the next caller a
- *  connection still carrying this staff ID, so adding a pool means resetting it on every checkout.
+ * <p>The setting lasts for the whole session. A connection pool would hand the next caller a
+ * connection still carrying this staff ID, so adding a pool means resetting it on every checkout.
  */
 public final class StaffConnectionSource implements ConnectionSource {
 
