@@ -43,13 +43,16 @@ public final class JdbcBookingRepository implements BookingRepository {
 
     @Override
     public Booking create(NewBooking newBooking) {
+        Objects.requireNonNull(newBooking, "newBooking");
         try (Connection connection = connections.open();
              PreparedStatement statement = connection.prepareStatement(INSERT_BOOKING)) {
             statement.setInt(1, newBooking.memberId());
             statement.setInt(2, newBooking.resourceId());
             statement.setObject(3, newBooking.hourStarting());
             try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
+                if (!rows.next()) {
+                    throw new DataAccessException("Insert returned no row");
+                }
                 return toBooking(rows);
             }
         } catch (SQLException e) {
@@ -91,6 +94,7 @@ public final class JdbcBookingRepository implements BookingRepository {
 
     @Override
     public void update(Booking booking) {
+        Objects.requireNonNull(booking, "booking");
         try (Connection connection = connections.open();
              PreparedStatement statement = connection.prepareStatement(UPDATE_BOOKING)) {
             statement.setInt(1, booking.memberId());
