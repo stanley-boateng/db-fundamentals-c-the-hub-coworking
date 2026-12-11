@@ -77,6 +77,8 @@ CREATE TABLE invoice (
     status text NOT NULL CHECK (status IN ('ISSUED', 'PAID')),
     CONSTRAINT invoice_first_of_month
         CHECK (billing_month = date_trunc('month', billing_month)::date),
+    -- An invoice cannot be raised before the month it bills has started.
+    CONSTRAINT invoice_issued_after_month_start CHECK (issued_on >= billing_month),
     -- One bill per membership per month: a second one would charge the member twice.
     CONSTRAINT invoice_one_per_membership_month UNIQUE (membership_id, billing_month)
 );

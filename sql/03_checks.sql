@@ -492,4 +492,35 @@ BEGIN
     RAISE NOTICE 'PASS: a booking change is recorded with who made it and the old and new values';
 END $$;
 
+DO $$
+DECLARE
+check_member_id int;
+    check_plan_id int;
+    check_membership_id int;
+    violated text;
+BEGIN
+INSERT INTO member (full_name, email)
+VALUES ('Check Member', 'check.member@example.com')
+    RETURNING member_id INTO check_member_id;
+
+INSERT INTO plan (code, kind)
+VALUES ('CHECKPLAN', 'PHYSICAL')
+    RETURNING plan_id INTO check_plan_id;
+
+INSERT INTO membership (member_id, plan_id, valid_from)
+VALUES (check_member_id, check_plan_id, '2025-01-01')
+    RETURNING membership_id INTO check_membership_id;
+
+INSERT INTO invoice (invoice_no, membership_id, billing_month, issued_on, amount_ghs, status)
+VALUES ('CHECK-001', check_membership_id, '2025-02-01', '2025-01-31', 300, 'ISSUED');
+
+RAISE EXCEPTION 'FAIL: an invoice issued before its billing month was accepted';
+EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS violated = CONSTRAINT_NAME;
+    IF violated <> 'invoice_issued_after_month_start' THEN
+        RAISE EXCEPTION 'FAIL: refused by % instead of invoice_issued_after_month_start', violated;
+END IF;
+    RAISE NOTICE 'PASS: an invoice issued before its billing month is refused';
+END $$;
+
 ROLLBACK;
