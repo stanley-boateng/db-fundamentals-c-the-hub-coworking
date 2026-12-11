@@ -8,8 +8,8 @@ questions, and a Java JDBC data-access layer for members and bookings.
 
 | Path | Contents |
 |---|---|
-| `MODEL.md` | Conceptual and logical ERDs, rules the diagrams cannot show, the ambiguity log |
-| `sql/01_schema.sql` | Tables, constraints and the audit trigger |
+| `MODEL.md` | ERDs, rules the diagrams cannot show, design rationale, the improvement, ambiguity log |
+| `sql/01_schema.sql` | Tables, constraints, the audit trigger and the `billing_statement` view |
 | `sql/02_seed.sql` | Loads `data/*.csv` with `\copy`, cleans it and applies the ambiguity-log decisions |
 | `sql/03_checks.sql` | PASS/FAIL checks of the seed data and every rule; rolls back, so it changes nothing |
 | `sql/04_answers.sql` | Answers to the questions in `BUSINESS_QUESTIONS.md`, each with a note |
@@ -56,6 +56,13 @@ audit rows the seed writes, and the Java demo adds more.
 
 ```bash
 psql -U postgres -d The_Hub_Coworking -f sql/04_answers.sql
+```
+
+The improvement beyond the brief, a billing statement that sets what each membership owes
+beside what was invoiced, is explained in `MODEL.md`. To see January and February:
+
+```bash
+psql -U postgres -d The_Hub_Coworking -c "SELECT * FROM billing_statement WHERE billing_month < '2025-03-01' ORDER BY billing_month, member_id"
 ```
 
 ## 4. Java data-access layer

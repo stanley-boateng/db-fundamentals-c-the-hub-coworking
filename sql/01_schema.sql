@@ -142,3 +142,72 @@ CREATE TRIGGER plan_price_audit AFTER INSERT OR UPDATE OR DELETE ON plan_price
 
 CREATE TRIGGER membership_audit AFTER INSERT OR UPDATE OR DELETE ON membership
     FOR EACH ROW EXECUTE FUNCTION record_change('membership_id');
+
+-- Improvement beyond the brief: what each membership owes for each month, beside what was
+-- invoiced. A month is billed under the membership in force on its last day (I1, I2), at the
+-- price in force that day, for the member's room hours that month (P6), with hours above the
+-- included ones charged at the extra-hour rate (I6). A month with no invoice yet shows what to
+-- bill; a difference other than zero shows a billing error or a missed extra-hour charge.
+CREATE VIEW billing_statement AS
+WITH billing_period AS (
+    SELECT ms.membership_id,
+           ms.member_id,
+           ms.plan_id,
+           month_start::date AS billing_month,
+           month_end.billed_on
+    FROM membership ms
+    CROSS JOIN LATERAL generate_series(
+        date_trunc('month', ms.valid_from::timestamp),
+        date_trunc('month', coalesce(ms.valid_to - 1, current_date)::timestamp),
+        interval '1 month') AS month_start
+    CROSS JOIN LATERAL (
+        SELECT (month_start + interval '1 month' - interval '1 day')::date AS billed_on
+    ) month_end
+    WHERE daterange(ms.valid_from, ms.valid_to, '[)') @> month_end.billed_on
+),
+room_hours AS (
+    SELECT b.member_id,
+           date_trunc('month', b.hour_starting)::date AS billing_month,
+           count(*) AS hours_booked
+    FROM booking b
+    JOIN resource r ON r.resource_id = b.resource_id
+    WHERE r.resource_type = 'ROOM'
+    GROUP BY b.member_id, date_trunc('month', b.hour_starting)::date
+)
+SELECT bp.membership_id,
+       bp.member_id,
+       p.code AS plan_code,
+       bp.billing_month,
+       price.monthly_fee_ghs,
+       price.included_room_hours,
+       price.extra_room_hour_ghs,
+       hours.room_hours_booked,
+       hours.extra_room_hours,
+       amounts.extra_charge_ghs,
+       amounts.amount_due_ghs,
+       i.invoice_no,
+       i.amount_ghs AS amount_invoiced_ghs,
+       i.amount_ghs - amounts.amount_due_ghs AS difference_ghs
+FROM billing_period bp
+JOIN plan p ON p.plan_id = bp.plan_id
+CROSS JOIN LATERAL (
+    SELECT pp.monthly_fee_ghs, pp.included_room_hours, pp.extra_room_hour_ghs
+    FROM plan_price pp
+    WHERE pp.plan_id = bp.plan_id AND pp.valid_from <= bp.billed_on
+    ORDER BY pp.valid_from DESC
+    LIMIT 1
+) price
+LEFT JOIN room_hours rh
+       ON rh.member_id = bp.member_id AND rh.billing_month = bp.billing_month
+CROSS JOIN LATERAL (
+    SELECT coalesce(rh.hours_booked, 0) AS room_hours_booked,
+           greatest(coalesce(rh.hours_booked, 0) - price.included_room_hours, 0)
+               AS extra_room_hours
+) hours
+CROSS JOIN LATERAL (
+    SELECT hours.extra_room_hours * price.extra_room_hour_ghs AS extra_charge_ghs,
+           price.monthly_fee_ghs + hours.extra_room_hours * price.extra_room_hour_ghs
+               AS amount_due_ghs
+) amounts
+LEFT JOIN invoice i
+       ON i.membership_id = bp.membership_id AND i.billing_month = bp.billing_month;

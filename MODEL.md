@@ -1,7 +1,8 @@
 # The Hub Coworking: Data Model
 
-This contains the conceptual and logical ERDs, the rules the diagrams cannot show, how the model covers the
-history and audit needs the brief implies, the design rationale and the ambiguity log.
+This contains the conceptual and logical ERDs, the rules the diagrams cannot show, how the
+model covers the history and audit needs the brief implies, the design rationale, the
+improvement beyond the brief and the ambiguity log.
 
 ## Conceptual ERD
 
@@ -239,6 +240,41 @@ needed full-text search at scale. The bodies could then move to a document store
 The Java layer's own design decisions (unchecked exceptions, no logging framework, tests
 against a real database) are recorded in the README.
 
+## Improvement beyond the brief: the billing statement
+
+The view `billing_statement` (end of `sql/01_schema.sql`) works out what every membership
+owes for every month and sets it beside what was actually invoiced.
+
+| Column | Comes from |
+|---|---|
+| Plan, billing month | The membership in force on the last day of the month (I1, I2) |
+| Fee, included room hours, extra-hour rate | The plan price in force on that day |
+| Room hours booked | The member's room bookings that month; desks do not count (P6) |
+| Extra hours, extra charge | Hours above the included ones, times the extra-hour rate (I6) |
+| Amount due | Fee plus extra charge |
+| Invoice, amount invoiced, difference | The invoice for that membership and month, if one has been raised |
+
+**Why the business needs it.** The plan price is a price list; a bill applies it to one
+member's month, and that takes three facts: which plan they held, which version of its price
+applied, and how many room hours they used. Nobody at the Hub puts those together today. Every
+plan has an extra-hour rate, yet no invoice has ever charged one, so the first member who goes
+over their included hours would not be charged for it unless someone works it out by hand.
+The statement does that every month for every member:
+
+- **Before billing**, a month with no invoice yet shows the amount to bill and why.
+- **After billing**, a difference other than zero is a billing error or a missed extra-hour
+  charge, found before the member finds it.
+- **In a dispute**, every row is the question 4 reconstruction, for any member and month.
+
+**Why it is a view and stores nothing.** The invoice stays the record of what was billed (I3),
+and the statement recalculates what should have been billed from the same history, so the two
+can be compared. Raising invoices from it is left to staff: when and how to bill is a business
+process, not a database rule.
+
+**How it is proven.** `sql/03_checks.sql` confirms that the statement agrees with all 16
+seeded invoices, that using exactly the included hours costs nothing extra (Naa in February:
+4 of 4), and that a FLEX member who books 6 room hours is due 300 + 2 × 60 = 420 GHS.
+
 ## Ambiguity log
 
 ### Keys
@@ -278,6 +314,7 @@ against a real database) are recorded in the README.
 | I3 | Store the amount, or calculate it from the price? | Store it | It is what was billed; a difference from the plan price is evidence in a dispute |
 | I4 | Which invoice statuses exist? | ISSUED and PAID only | They are the only ones in use |
 | I5 | Can a membership be invoiced twice for the same month? | No; one invoice per membership per month | A second bill for the same month would charge the member twice; corrections would need a credit note, which the brief does not ask for |
+| I6 | Are room hours above the included ones charged? No invoice shows an extra charge | Yes: each extra room hour costs the plan's extra-hour rate, added to the month's bill | Every plan has an extra-hour rate; no invoice shows one only because no member has gone over yet (Naa is the closest, at exactly 4 of 4) |
 
 ### Members and companies
 

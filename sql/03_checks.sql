@@ -145,6 +145,44 @@ END $$;
 
 DO $$
 DECLARE
+    covered int;
+    mismatches int;
+BEGIN
+    SELECT count(*), count(*) FILTER (WHERE difference_ghs <> 0)
+    INTO covered, mismatches
+    FROM billing_statement
+    WHERE invoice_no IS NOT NULL;
+
+    IF covered <> (SELECT count(*) FROM invoice) OR mismatches <> 0 THEN
+        RAISE EXCEPTION 'FAIL: the billing statement covers % invoices with % differences',
+            covered, mismatches;
+    END IF;
+    RAISE NOTICE 'PASS: the billing statement agrees with all % seeded invoices', covered;
+END $$;
+
+DO $$
+DECLARE
+    naa_february record;
+BEGIN
+    SELECT bs.* INTO naa_february
+    FROM billing_statement bs
+    JOIN member m ON m.member_id = bs.member_id
+    WHERE m.email = 'naa.dedei@example.com' AND bs.billing_month = '2025-02-01';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'FAIL: no billing statement row for Naa in February';
+    END IF;
+    IF naa_february.room_hours_booked IS DISTINCT FROM 4::bigint
+       OR naa_february.extra_room_hours IS DISTINCT FROM 0::bigint
+       OR naa_february.amount_due_ghs IS DISTINCT FROM 300::numeric THEN
+        RAISE EXCEPTION 'FAIL: Naa used exactly her 4 included hours but is due %',
+            naa_february.amount_due_ghs;
+    END IF;
+    RAISE NOTICE 'PASS: using exactly the included room hours costs nothing extra (Naa, February)';
+END $$;
+
+DO $$
+DECLARE
     check_member_id int;
     check_room_id int;
     violated text;
@@ -494,33 +532,72 @@ END $$;
 
 DO $$
 DECLARE
-check_member_id int;
+    check_member_id int;
     check_plan_id int;
     check_membership_id int;
     violated text;
 BEGIN
-INSERT INTO member (full_name, email)
-VALUES ('Check Member', 'check.member@example.com')
+    INSERT INTO member (full_name, email)
+    VALUES ('Check Member', 'check.member@example.com')
     RETURNING member_id INTO check_member_id;
 
-INSERT INTO plan (code, kind)
-VALUES ('CHECKPLAN', 'PHYSICAL')
+    INSERT INTO plan (code, kind)
+    VALUES ('CHECKPLAN', 'PHYSICAL')
     RETURNING plan_id INTO check_plan_id;
 
-INSERT INTO membership (member_id, plan_id, valid_from)
-VALUES (check_member_id, check_plan_id, '2025-01-01')
+    INSERT INTO membership (member_id, plan_id, valid_from)
+    VALUES (check_member_id, check_plan_id, '2025-01-01')
     RETURNING membership_id INTO check_membership_id;
 
-INSERT INTO invoice (invoice_no, membership_id, billing_month, issued_on, amount_ghs, status)
-VALUES ('CHECK-001', check_membership_id, '2025-02-01', '2025-01-31', 300, 'ISSUED');
+    INSERT INTO invoice (invoice_no, membership_id, billing_month, issued_on, amount_ghs, status)
+    VALUES ('CHECK-001', check_membership_id, '2025-02-01', '2025-01-31', 300, 'ISSUED');
 
-RAISE EXCEPTION 'FAIL: an invoice issued before its billing month was accepted';
+    RAISE EXCEPTION 'FAIL: an invoice issued before its billing month was accepted';
 EXCEPTION WHEN check_violation THEN
     GET STACKED DIAGNOSTICS violated = CONSTRAINT_NAME;
     IF violated <> 'invoice_issued_after_month_start' THEN
         RAISE EXCEPTION 'FAIL: refused by % instead of invoice_issued_after_month_start', violated;
-END IF;
+    END IF;
     RAISE NOTICE 'PASS: an invoice issued before its billing month is refused';
+END $$;
+
+DO $$
+DECLARE
+    check_member_id int;
+    march record;
+BEGIN
+    INSERT INTO member (full_name, email)
+    VALUES ('Overage Check', 'overage.check@example.com')
+    RETURNING member_id INTO check_member_id;
+
+    INSERT INTO membership (member_id, plan_id, valid_from)
+    SELECT check_member_id, plan_id, '2025-03-01'
+    FROM plan
+    WHERE code = 'FLEX';
+
+    -- Six room hours on FLEX: 4 included, 2 extra at 60 GHS.
+    INSERT INTO booking (member_id, resource_id, hour_starting)
+    SELECT check_member_id, r.resource_id, hour_starting
+    FROM resource r
+    CROSS JOIN generate_series(TIMESTAMP '2025-03-03 09:00', TIMESTAMP '2025-03-03 14:00',
+                               INTERVAL '1 hour') AS hour_starting
+    WHERE r.name = 'Room B';
+
+    SELECT * INTO march
+    FROM billing_statement
+    WHERE member_id = check_member_id AND billing_month = '2025-03-01';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'FAIL: no billing statement row for the March membership';
+    END IF;
+    IF march.room_hours_booked IS DISTINCT FROM 6::bigint
+       OR march.extra_room_hours IS DISTINCT FROM 2::bigint
+       OR march.extra_charge_ghs IS DISTINCT FROM 120::numeric
+       OR march.amount_due_ghs IS DISTINCT FROM 420::numeric THEN
+        RAISE EXCEPTION 'FAIL: 6 FLEX room hours should be due 420, statement shows %',
+            march.amount_due_ghs;
+    END IF;
+    RAISE NOTICE 'PASS: room hours above the included ones are charged (6 on FLEX: 300 + 2 x 60)';
 END $$;
 
 ROLLBACK;
