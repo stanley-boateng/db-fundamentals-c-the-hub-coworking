@@ -23,7 +23,7 @@ class DatabaseFailureTest {
     private static final Booking ANY_BOOKING = new Booking(1, 1, 1, HOUR);
 
     @Test
-    void memberRepository_ReportsEveryFailure_WithItsCause() {
+    void everyMemberOperation_ReportsFailureWithCause_WhenDatabaseUnreachable() {
         SQLException outage = new SQLException("Connection refused");
         JdbcMemberRepository sut = new JdbcMemberRepository(failingWith(outage));
 
@@ -37,7 +37,7 @@ class DatabaseFailureTest {
     }
 
     @Test
-    void bookingRepository_ReportsEveryFailure_WithItsCause() {
+    void everyBookingOperation_ReportsFailureWithCause_WhenDatabaseUnreachable() {
         SQLException outage = new SQLException("Connection refused");
         JdbcBookingRepository sut = new JdbcBookingRepository(failingWith(outage));
 
@@ -60,7 +60,7 @@ class DatabaseFailureTest {
     }
 
     @Test
-    void uniqueViolationOfAnotherConstraint_IsNotReportedAsDoubleBooking() {
+    void create_ReportsPlainFailure_WhenAnotherUniqueConstraintIsViolated() {
         SQLException otherViolation = new PSQLException(new ServerErrorMessage(
                 "SERROR\0C23505\0Mduplicate key value\0nsome_other_constraint\0"));
         JdbcBookingRepository sut = new JdbcBookingRepository(failingWith(otherViolation));
@@ -69,7 +69,7 @@ class DatabaseFailureTest {
     }
 
     @Test
-    void uniqueViolationWithoutServerDetails_IsNotReportedAsDoubleBooking() {
+    void create_ReportsPlainFailure_WhenViolationHasNoServerDetails() {
         SQLException bareViolation =
                 new PSQLException("duplicate key value", PSQLState.UNIQUE_VIOLATION);
         JdbcBookingRepository sut = new JdbcBookingRepository(failingWith(bareViolation));

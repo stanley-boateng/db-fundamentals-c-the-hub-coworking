@@ -25,7 +25,7 @@ class JdbcBookingRepositoryTest {
     }
 
     @Test
-    void createdBooking_HasGeneratedIdAndGivenDetails() {
+    void create_ReturnsBookingWithGeneratedIdAndGivenDetails() {
         JdbcBookingRepository sut = newRepository();
         int memberId = TestDatabase.insertMember("Member One", "one@example.com");
         int roomId = TestDatabase.insertResource("Room B", "ROOM");
@@ -152,7 +152,7 @@ class JdbcBookingRepositoryTest {
     }
 
     @Test
-    void create_AllowsSameHour_InDifferentRoom() {
+    void create_Succeeds_WhenSameHourIsInDifferentRoom() {
         JdbcBookingRepository sut = newRepository();
         int firstMemberId = TestDatabase.insertMember("Member One", "one@example.com");
         int secondMemberId = TestDatabase.insertMember("Member Two", "two@example.com");
@@ -178,7 +178,7 @@ class JdbcBookingRepositoryTest {
     }
 
     @Test
-    void createUpdateAndDelete_AreAuditedUnderConfiguredStaff() {
+    void everyChange_IsAuditedUnderConfiguredStaff() {
         TestDatabase.insertStaff("Other Staff");
         int staffId = TestDatabase.insertStaff("Test Staff");
         JdbcBookingRepository sut = new JdbcBookingRepository(

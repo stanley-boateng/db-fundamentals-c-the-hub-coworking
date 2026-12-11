@@ -15,7 +15,7 @@ class StaffConnectionSourceTest {
     private static final int ANY_STAFF_ID = 1;
 
     @Test
-    void staffIdIsRejected_WhenNotPositive() {
+    void constructor_Throws_WhenStaffIdNotPositive() {
         assertThrows(IllegalArgumentException.class,
                 () -> new StaffConnectionSource(new PGSimpleDataSource(), 0));
     }
