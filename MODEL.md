@@ -196,6 +196,20 @@ alter it.
 **Keys.** Integer surrogate keys (K1), with natural values such as plan codes and emails kept
 unique so people can still find rows by them (P7).
 
+**Indexes.** Primary keys and unique constraints bring their own indexes, which cover lookups
+by ID, email, plan code and resource hour. They also cover the foreign keys that lead them
+(`booking.resource_id`, `plan_price.plan_id`, `invoice.membership_id`, and
+`membership.member_id` through its exclusion constraint). PostgreSQL does not index other
+foreign keys, so six indexes are added by hand:
+
+- `booking (member_id)`: revenue per member, and the check that blocks deleting a member with
+  bookings.
+- `member (company_id)` and `membership (plan_id)`: the checks that block deleting a company
+  with members or a plan that members have held.
+- `note (member_id)` and `note (company_id)`: the cascade when a member or company is removed.
+- `change_record (table_name, row_id)`: a row's audit history, the lookup a dispute starts
+  from.
+
 ### The virtual-office membership
 
 A virtual office has a business address and mail handling but no desk. Adding it takes

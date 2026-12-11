@@ -106,6 +106,17 @@ CREATE TABLE change_record (
     changed_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- PostgreSQL does not index foreign keys itself. Without these, every member, company or plan
+-- delete scans the child table to enforce RESTRICT or CASCADE, and a row's audit history
+-- scans the whole append-only change record. Foreign keys that lead a primary key, unique
+-- constraint or the membership exclusion constraint are already indexed by it.
+CREATE INDEX member_company_idx ON member (company_id);
+CREATE INDEX membership_plan_idx ON membership (plan_id);
+CREATE INDEX booking_member_idx ON booking (member_id);
+CREATE INDEX note_member_idx ON note (member_id);
+CREATE INDEX note_company_idx ON note (company_id);
+CREATE INDEX change_record_row_idx ON change_record (table_name, row_id);
+
 CREATE FUNCTION record_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
