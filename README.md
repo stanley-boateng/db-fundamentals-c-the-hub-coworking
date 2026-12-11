@@ -102,9 +102,10 @@ Needs the seeded database from step 1.
 mvn -q -f java/pom.xml compile exec:java
 ```
 
-It creates, reads, updates and deletes a member and a booking, then retries export
-booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer reports as
-`DoubleBookingException`. It removes its own rows, but the audit rows it causes stay in
+It creates, reads, updates and deletes a member and a booking, then has its demo member book
+the hour export booking #45 wanted (Room A, 2025-02-20 11:00). The schema refuses it and the
+layer reports it as `DoubleBookingException`. It stops if the staff member or a room it looks
+up by name is missing or not unique. It removes its own rows, but the audit rows it causes stay in
 `change_record`: reseed before running the checks again.
 
 ### How the layer is built
@@ -114,6 +115,8 @@ booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer r
   changes are not audited.
 - `JdbcMemberRepository` and `JdbcBookingRepository` implement full create, read, update
   and delete with parameterised statements and try-with-resources only.
+- `JdbcIdLookup` finds a staff member's or resource's ID by name, refusing a staff name
+  that more than one person has. The demo uses it; the demo itself only wires objects.
 - Failures surface as `DataAccessException`, or as the subtypes `RecordNotFoundException`
   and `DoubleBookingException` that callers can act on.
 

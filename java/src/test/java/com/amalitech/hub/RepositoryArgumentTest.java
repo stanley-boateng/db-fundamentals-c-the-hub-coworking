@@ -46,6 +46,14 @@ class RepositoryArgumentTest {
         assertReportedAsMissingRow(() -> sut.create(newBooking));
     }
 
+    @Test
+    void lookups_ThrowWithoutOpeningConnection_WhenNameBlank() {
+        JdbcIdLookup sut = new JdbcIdLookup(neverOpened());
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> sut.staffId(" ")),
+                () -> assertThrows(IllegalArgumentException.class, () -> sut.resourceId(null)));
+    }
 
     private static ConnectionSource neverOpened() {
         return () -> fail("A connection was opened for an invalid argument");

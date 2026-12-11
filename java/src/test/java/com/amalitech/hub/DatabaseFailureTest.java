@@ -50,6 +50,16 @@ class DatabaseFailureTest {
     }
 
     @Test
+    void everyLookup_ReportsFailureWithCause_WhenDatabaseUnreachable() {
+        SQLException outage = new SQLException("Connection refused");
+        JdbcIdLookup sut = new JdbcIdLookup(failingWith(outage));
+
+        assertAll(
+                () -> assertReportedWithCause(outage, () -> sut.staffId("Any Name")),
+                () -> assertReportedWithCause(outage, () -> sut.resourceId("Any Room")));
+    }
+
+    @Test
     void uniqueViolationOfAnotherConstraint_IsNotReportedAsDoubleBooking() {
         SQLException otherViolation = new PSQLException(new ServerErrorMessage(
                 "SERROR\0C23505\0Mduplicate key value\0nsome_other_constraint\0"));
