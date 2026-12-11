@@ -43,13 +43,16 @@ public final class JdbcMemberRepository implements MemberRepository {
 
     @Override
     public Member create(NewMember newMember) {
+        Objects.requireNonNull(newMember, "newMember");
         try (Connection connection = connections.open();
              PreparedStatement statement = connection.prepareStatement(INSERT_MEMBER)) {
             statement.setObject(1, newMember.companyId(), Types.INTEGER);
             statement.setString(2, newMember.fullName());
             statement.setString(3, newMember.email());
             try (ResultSet rows = statement.executeQuery()) {
-                rows.next();
+                if (!rows.next()) {
+                    throw new DataAccessException("Insert returned no row");
+                }
                 return toMember(rows);
             }
         } catch (SQLException e) {
@@ -97,6 +100,7 @@ public final class JdbcMemberRepository implements MemberRepository {
 
     @Override
     public void update(Member member) {
+        Objects.requireNonNull(member, "member");
         try (Connection connection = connections.open();
              PreparedStatement statement = connection.prepareStatement(UPDATE_MEMBER)) {
             statement.setObject(1, member.companyId(), Types.INTEGER);

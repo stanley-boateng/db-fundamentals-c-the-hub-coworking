@@ -1,10 +1,14 @@
+-- Run once on a fresh schema with psql -1 (see README), so a failure leaves nothing behind.
+-- The file holds no BEGIN or COMMIT of its own because those would end -1's transaction early.
 \set ON_ERROR_STOP on
 
 -- A2: the plan-change log names "Manager"; the import is recorded under that staff member.
-INSERT INTO staff (full_name) VALUES ('Hub Manager');
-SELECT set_config(
-    'hub.staff_id', (SELECT staff_id FROM staff WHERE full_name = 'Hub Manager')::text, false
-);
+-- The ID comes from the insert itself: staff names are not unique, so a lookup by name could
+-- match someone else.
+WITH import_staff AS (
+    INSERT INTO staff (full_name) VALUES ('Hub Manager') RETURNING staff_id
+)
+SELECT set_config('hub.staff_id', staff_id::text, false) FROM import_staff;
 
 CREATE TEMP TABLE staging_bookings (
     booking_id text, member_name text, company text, member_email text, current_plan text,
@@ -73,7 +77,9 @@ SELECT DISTINCT m.member_id, p.plan_id, DATE '2025-01-01'
 FROM staging_bookings b
 JOIN member m ON m.email = lower(b.member_email)
 JOIN plan p ON p.code = b.current_plan
-WHERE lower(b.member_email) NOT IN (SELECT lower(member_email) FROM staging_plan_changes);
+WHERE NOT EXISTS (
+    SELECT 1 FROM staging_plan_changes c WHERE lower(c.member_email) = lower(b.member_email)
+);
 
 -- M3: Efua's plan follows from her 2,000 GHS invoices.
 INSERT INTO membership (member_id, plan_id, valid_from)
@@ -101,7 +107,7 @@ INSERT INTO invoice (invoice_no, membership_id, billing_month, issued_on, amount
 SELECT i.invoice_no, ms.membership_id, i.billing_month, i.issued_on, i.amount_ghs::numeric,
        i.status
 FROM (
-    SELECT s.*,
+    SELECT s.invoice_no, s.member_email, s.amount_ghs, s.status,
            (s.month || '-01')::date AS billing_month,
            ((s.month || '-01')::date + interval '1 month' - interval '1 day')::date AS issued_on
     FROM staging_invoices s

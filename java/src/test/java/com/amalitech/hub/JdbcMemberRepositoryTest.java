@@ -6,12 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@RequiresTestDatabase
 class JdbcMemberRepositoryTest {
 
     private static final int UNKNOWN_ID = 999;
@@ -22,7 +23,7 @@ class JdbcMemberRepositoryTest {
     }
 
     @Test
-    void createdMember_HasGeneratedIdAndGivenDetails() {
+    void create_ReturnsMemberWithGeneratedIdAndGivenDetails() {
         JdbcMemberRepository sut = newRepository();
 
         Member result = sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
@@ -53,13 +54,23 @@ class JdbcMemberRepositoryTest {
     }
 
     @Test
-    void findByEmail_IgnoresLetterCase() {
+    void findByEmail_FindsMember_WhenLetterCaseDiffers() {
         JdbcMemberRepository sut = newRepository();
         Member created = sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
 
         Optional<Member> result = sut.findByEmail("AMA@example.com");
 
         assertEquals(Optional.of(created), result);
+    }
+
+    @Test
+    void findByEmail_ReturnsEmpty_WhenNoMemberHasTheEmail() {
+        JdbcMemberRepository sut = newRepository();
+        sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
+
+        Optional<Member> result = sut.findByEmail("kofi@example.com");
+
+        assertEquals(Optional.empty(), result);
     }
 
     @Test
@@ -74,7 +85,7 @@ class JdbcMemberRepositoryTest {
     }
 
     @Test
-    void freelancer_KeepsNoCompany() {
+    void create_StoresNoCompany_WhenMemberIsFreelancer() {
         JdbcMemberRepository sut = newRepository();
         Member created = sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
 
@@ -84,7 +95,7 @@ class JdbcMemberRepositoryTest {
     }
 
     @Test
-    void member_KeepsCompany() {
+    void create_StoresCompany_WhenCompanyGiven() {
         JdbcMemberRepository sut = newRepository();
         int companyId = TestDatabase.insertCompany("Volta Labs");
         Member created = sut.create(new NewMember(companyId, "Ama Mensah", "ama@example.com"));
@@ -150,7 +161,7 @@ class JdbcMemberRepositoryTest {
     }
 
     @Test
-    void findByEmail_RejectsBlankEmail() {
+    void findByEmail_Throws_WhenEmailBlank() {
         JdbcMemberRepository sut = newRepository();
 
         assertThrows(IllegalArgumentException.class, () -> sut.findByEmail(" "));

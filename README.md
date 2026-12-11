@@ -81,9 +81,11 @@ bash: `export HUB_DB_USER=postgres`.
 
 ### Tests
 
-The tests are integration tests against a running PostgreSQL. They use a separate
+Most tests are integration tests against a running PostgreSQL. They use a separate
 database, rebuilt from `sql/01_schema.sql` before every test, and refuse to wipe any
-database whose name does not end in `_test`.
+database whose name does not end in `_test`. Without `HUB_TEST_DB_URL` they are skipped,
+so `mvn test` still runs the unit tests, but `verify` then fails its coverage check: it
+requires 100% line and branch coverage of everything except the demo.
 
 ```bash
 createdb -U postgres hub_coworking_test
@@ -100,9 +102,10 @@ Needs the seeded database from step 1.
 mvn -q -f java/pom.xml compile exec:java
 ```
 
-It creates, reads, updates and deletes a member and a booking, then retries export
-booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer reports as
-`DoubleBookingException`. It removes its own rows, but the audit rows it causes stay in
+It creates, reads, updates and deletes a member and a booking, then has its demo member book
+the hour export booking #45 wanted (Room A, 2025-02-20 11:00). The schema refuses it and the
+layer reports it as `DoubleBookingException`. It stops if the staff member or a room it looks
+up by name is missing or not unique. It removes its own rows, but the audit rows it causes stay in
 `change_record`: reseed before running the checks again.
 
 ### How the layer is built
@@ -112,6 +115,8 @@ booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer r
   changes are not audited.
 - `JdbcMemberRepository` and `JdbcBookingRepository` implement full create, read, update
   and delete with parameterised statements and try-with-resources only.
+- `JdbcIdLookup` finds a staff member's or resource's ID by name, refusing a staff name
+  that more than one person has. The demo uses it; the demo itself only wires objects.
 - Failures surface as `DataAccessException`, or as the subtypes `RecordNotFoundException`
   and `DoubleBookingException` that callers can act on.
 
@@ -119,6 +124,11 @@ booking #45 (Room A, 2025-02-20 11:00), which the schema refuses and the layer r
 
 - **Unchecked exceptions.** Callers cannot recover from most database failures, so they are
   not forced to catch them. The two outcomes a caller can act on have their own subtypes.
+  A taken email and a refused member delete (the member has bookings) stay plain
+  `DataAccessException` on purpose: nothing in this project reacts to them, and the brief's
+  rule to report is double booking. A sign-up screen would be the reason to add
+  `DuplicateEmailException`, mapped from constraint `member_email_unique` the way
+  `DoubleBookingException` is mapped.
 - **No logging framework.** The layer reports failures by exception, keeping the original
   cause and naming the operation and record ID, never personal data. Only the demo prints.
 - **Tests against a real database.** The rules worth testing live in the schema (unique

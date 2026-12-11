@@ -42,6 +42,9 @@
                     <systemPropertyVariables>
                         <hub.schema.file>${project.basedir}/../sql/01_schema.sql</hub.schema.file>
                     </systemPropertyVariables>
+                    <environmentVariables>
+                        <HUB_TEST_BLANK_VARIABLE> </HUB_TEST_BLANK_VARIABLE>
+                    </environmentVariables>
                 </configuration>
             </plugin>
             <plugin>
@@ -60,6 +63,37 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <excludes>
+                                <!-- Wiring and console output only, run by hand against the
+                                     seeded database; its logic lives in the tested classes. -->
+                                <exclude>com/amalitech/hub/HubDemo.class</exclude>
+                            </excludes>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>1.00</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>1.00</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

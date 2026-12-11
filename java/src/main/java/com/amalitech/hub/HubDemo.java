@@ -1,29 +1,22 @@
 package com.amalitech.hub;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDateTime;
 import javax.sql.DataSource;
 
 /**
  * Runs the data-access layer against the seeded database: create, read, update and delete for
- * a member and a booking, then a retry of export booking #45, which the schema refuses.
- * Output names records by ID only.
+ * a member and a booking, then a booking of the hour that export booking #45 wanted, which the
+ * schema refuses. Output names records by ID only.
  */
 public final class HubDemo {
 
     private static final String DATABASE_URL_VARIABLE = "HUB_DB_URL";
     private static final String DEMO_STAFF = "Hub Manager";
     private static final String DEMO_EMAIL = "demo.member@example.com";
-    private static final String BOOKING_45_MEMBER_EMAIL = "zainab@sahelfoods.com";
+    private static final String DEMO_ROOM = "Room B";
+    private static final String BOOKING_45_ROOM = "Room A";
     private static final LocalDateTime DEMO_HOUR = LocalDateTime.of(2025, 3, 3, 10, 0);
     private static final LocalDateTime BOOKING_45_HOUR = LocalDateTime.of(2025, 2, 20, 11, 0);
-    private static final String STAFF_ID_BY_NAME =
-            "SELECT staff_id FROM staff WHERE full_name = ?";
-    private static final String RESOURCE_ID_BY_NAME =
-            "SELECT resource_id FROM resource WHERE name = ?";
 
     private final MemberRepository members;
     private final BookingRepository bookings;
@@ -35,13 +28,13 @@ public final class HubDemo {
 
     public static void main(String[] args) {
         DataSource dataSource = EnvironmentDataSource.create(DATABASE_URL_VARIABLE);
-        int staffId = idByName(dataSource, STAFF_ID_BY_NAME, DEMO_STAFF);
-        ConnectionSource connections = new StaffConnectionSource(dataSource, staffId);
+        JdbcIdLookup ids = new JdbcIdLookup(dataSource::getConnection);
+        ConnectionSource connections =
+                new StaffConnectionSource(dataSource, ids.staffId(DEMO_STAFF));
         HubDemo demo = new HubDemo(
                 new JdbcMemberRepository(connections), new JdbcBookingRepository(connections));
         demo.showMemberLifecycle();
-        demo.showBookingLifecycle(idByName(dataSource, RESOURCE_ID_BY_NAME, "Room B"));
-        demo.showBooking45Refused(idByName(dataSource, RESOURCE_ID_BY_NAME, "Room A"));
+        demo.showBookings(ids.resourceId(DEMO_ROOM), ids.resourceId(BOOKING_45_ROOM));
     }
 
     private void showMemberLifecycle() {
@@ -59,24 +52,25 @@ public final class HubDemo {
         }
     }
 
-    private void showBookingLifecycle(int roomBId) {
+    private void showBookings(int demoRoomId, int booking45RoomId) {
         int bookerId = members.create(new NewMember(null, "Demo Member", DEMO_EMAIL)).memberId();
         try {
-            showBookingSteps(bookerId, roomBId);
+            showBookingLifecycle(bookerId, demoRoomId);
+            showBooking45Refused(bookerId, booking45RoomId);
         } finally {
             members.delete(bookerId);
         }
     }
 
-    private void showBookingSteps(int bookerId, int roomBId) {
-        int bookingId = bookings.create(new NewBooking(bookerId, roomBId, DEMO_HOUR)).bookingId();
-        System.out.println("Created booking " + bookingId + " for resource " + roomBId
+    private void showBookingLifecycle(int bookerId, int roomId) {
+        int bookingId = bookings.create(new NewBooking(bookerId, roomId, DEMO_HOUR)).bookingId();
+        System.out.println("Created booking " + bookingId + " for resource " + roomId
                 + " at " + DEMO_HOUR);
         try {
             System.out.println("Read booking " + bookingId + ", found: "
                     + bookings.findById(bookingId).isPresent());
             LocalDateTime nextHour = DEMO_HOUR.plusHours(1);
-            bookings.update(new Booking(bookingId, bookerId, roomBId, nextHour));
+            bookings.update(new Booking(bookingId, bookerId, roomId, nextHour));
             System.out.println("Moved booking " + bookingId + " to " + nextHour);
         } finally {
             bookings.delete(bookingId);
@@ -85,30 +79,18 @@ public final class HubDemo {
         }
     }
 
-    private void showBooking45Refused(int roomAId) {
-        Member booker = members.findByEmail(BOOKING_45_MEMBER_EMAIL).orElseThrow(
-                () -> new IllegalStateException("Seed data missing: run sql/02_seed.sql first"));
+    // Booking #45 was a second booking of an hour that #44 already held. Who made it does not
+    // matter to the rule, so the demo member tries the same room and hour.
+    private void showBooking45Refused(int bookerId, int roomId) {
+        Booking accepted;
         try {
-            bookings.create(new NewBooking(booker.memberId(), roomAId, BOOKING_45_HOUR));
+            accepted = bookings.create(new NewBooking(bookerId, roomId, BOOKING_45_HOUR));
         } catch (DoubleBookingException e) {
-            System.out.println("Export booking #45 refused: " + e.getMessage());
+            System.out.println("Booking of export #45's hour refused: " + e.getMessage());
             return;
         }
-        throw new IllegalStateException("Export booking #45 was accepted: Room A is double booked");
-    }
-
-    private static int idByName(DataSource dataSource, String sql, String name) {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, name);
-            try (ResultSet rows = statement.executeQuery()) {
-                if (!rows.next()) {
-                    throw new IllegalStateException(name + " not found: run sql/02_seed.sql first");
-                }
-                return rows.getInt(1);
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Could not look up " + name, e);
-        }
+        bookings.delete(accepted.bookingId());
+        throw new IllegalStateException("Booking of export #45's hour was accepted: "
+                + "resource " + roomId + " would be double booked");
     }
 }
