@@ -9,4 +9,10 @@ public record Member(int memberId, Integer companyId, String fullName, String em
         Require.text(fullName, "fullName");
         Require.text(email, "email");
     }
+
+    /** Leaves out name and email, so a member in a log or message exposes no personal data. */
+    @Override
+    public String toString() {
+        return "Member[memberId=" + memberId + "]";
+    }
 }
