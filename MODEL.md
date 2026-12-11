@@ -1,7 +1,7 @@
 # The Hub Coworking: Data Model
 
 This contains the conceptual and logical ERDs, the rules the diagrams cannot show, how the model covers the
-history and audit needs the brief implies, and the ambiguity log.
+history and audit needs the brief implies, the design rationale and the ambiguity log.
 
 ## Conceptual ERD
 
@@ -10,7 +10,7 @@ erDiagram
     COMPANY |o--o{ MEMBER : employs
     MEMBER ||--o{ MEMBERSHIP : "holds over time"
     PLAN ||--o{ MEMBERSHIP : "is held as"
-    PLAN ||--|{ PLAN_PRICE : "is priced by"
+    PLAN ||--o{ PLAN_PRICE : "is priced by"
     MEMBER ||--o{ BOOKING : makes
     RESOURCE ||--o{ BOOKING : "is booked in"
     MEMBERSHIP ||--o{ INVOICE : "is billed under"
@@ -40,7 +40,7 @@ erDiagram
     COMPANY |o--o{ MEMBER : employs
     MEMBER ||--o{ MEMBERSHIP : "holds over time"
     PLAN ||--o{ MEMBERSHIP : "is held as"
-    PLAN ||--|{ PLAN_PRICE : "is priced by"
+    PLAN ||--o{ PLAN_PRICE : "is priced by"
     MEMBER ||--o{ BOOKING : makes
     RESOURCE ||--o{ BOOKING : "is booked in"
     MEMBERSHIP ||--o{ INVOICE : "is billed under"
@@ -146,6 +146,97 @@ erDiagram
 | Explaining a past invoice after a price or plan change | Invoice points to its membership; Plan price keeps every dated price, so the price in force on the issue date can be found |
 | Who changed a booking or a price, and when | Change record keeps old and new values, the staff member and the time, for bookings, plan prices and memberships |
 | The virtual-office membership coming soon | A new Plan row of kind VIRTUAL, with no new tables |
+
+## Design rationale
+
+### Modelling and normalisation decisions
+
+**Splitting the exports.** Each CSV row is one booked hour that repeats the member, company,
+plan and notes. That shape caused the problems in the data: one member under two spellings
+of an email (M1), notes copied onto every booking (M4), a plan column that shows only the
+current plan so the history behind past invoices is lost, and nothing to stop two bookings of
+Room A at 11:00 on 20 February (B1). The schema stores each fact once, in third normal form:
+every non-key column depends on the key, the whole key and nothing but the key. A resource's
+type depends on the resource, not the booking, so it lives in Resource; a plan's fee depends
+on the plan and the date, not on any member, so it lives in Plan price.
+
+**History as dated rows.** Memberships and prices are never overwritten. A plan change ends
+one membership period and starts the next (P3); a price change adds a row with a new start
+date. Any past date then has exactly one answer, which is what reconstructing an invoice and
+"which plan on this date" need. The database guarantees the "exactly one": an exclusion
+constraint stops a member's periods from overlapping, and a unique key stops two prices for
+one plan starting on the same day.
+
+**One row per booked hour (B2).** This turns the double-booking rule into a plain unique key
+on resource and hour. The database enforces it even when two staff book at the same instant,
+which a check-then-insert in application code cannot guarantee.
+
+**Rules in the database, not the application.** Every rule the business stated is a
+constraint (see "Rules the diagrams cannot show"). The Java layer turns refusals into clear
+exceptions but never re-checks the rules itself.
+
+**Referential actions follow the history.** Anything that explains a past invoice or booking
+is `RESTRICT`: a member, plan, membership, resource or staff member with history cannot be
+deleted. Notes are `CASCADE`: a note means nothing without its subject, and removing a
+person's data should remove their notes too.
+
+**Stored, not derived: invoice amounts (I3).** The amount is a fact about what was billed.
+Recalculating it from current prices would rewrite history and hide the differences a
+dispute is about.
+
+**One audit table, filled by a trigger.** Change record keeps old and new values as `jsonb`
+for bookings, plan prices and memberships. One table means one place to look, and auditing
+another table later takes one new trigger. The trigger refuses any change made without a
+staff member set, so a careless client cannot skip the trail. The limit: the trail is only as
+trustworthy as database permissions, because anyone allowed to write to Change record could
+alter it.
+
+**Keys.** Integer surrogate keys (K1), with natural values such as plan codes and emails kept
+unique so people can still find rows by them (P7).
+
+### The virtual-office membership
+
+A virtual office has a business address and mail handling but no desk. Adding it takes
+inserts only, with no change to any table:
+
+1. A Plan row with code `VIRTUAL` and kind `VIRTUAL`; the kind column exists for this.
+2. A Plan price row from its launch date, with its fee and included room hours.
+3. Members take it through Membership like any other plan. Invoicing, revenue per member,
+   invoice reconstruction and "which plan on this date" work unchanged, because they all
+   reach the plan through Membership and Plan price.
+
+What the business may need later is additive too, new objects beside the existing ones:
+
+- **Business address:** it is the Hub's own address, the same for every virtual member, so
+  there is nothing to store per member.
+- **Mail handling records** (letters received, forwarded): a new Mail item table that
+  references Membership, the same way Booking references Member.
+- **No desk:** a trigger on Booking that refuses a desk booking for a member whose membership
+  on that date is of kind `VIRTUAL`. Meeting rooms stay bookable.
+
+### Where the free-form notes live
+
+**Recommendation: keep them in PostgreSQL, in the Note table, with the body as `jsonb`.**
+
+- **They vary in shape.** `jsonb` stores any shape (plain text, a list of preferences, an
+  arrangement with dates) without schema changes. That flexibility is the main thing a
+  document store would offer, and PostgreSQL already has it.
+- **They belong to a member or a company.** Here a foreign key guarantees the subject exists,
+  a check guarantees exactly one subject, and deleting a member removes their notes in the
+  same transaction. Across two databases nothing guarantees this: a deleted member would
+  leave orphaned notes, which is a privacy risk.
+- **They are read next to member data.** A note such as "needs a quiet room for client calls"
+  is useful at booking time; here that is one query with a join, not two systems.
+- **They are small and few.** A second database is another system to run, secure, back up and
+  keep in step, with nothing gained at this scale. If notes grow, a GIN index makes the
+  `jsonb` searchable.
+
+This would change if notes became large documents, such as attachments or long histories, or
+needed full-text search at scale. The bodies could then move to a document store keyed by
+`note_id`, with the Note table kept as the link to the member or company.
+
+The Java layer's own design decisions (unchecked exceptions, no logging framework, tests
+against a real database) are recorded in the README.
 
 ## Ambiguity log
 
