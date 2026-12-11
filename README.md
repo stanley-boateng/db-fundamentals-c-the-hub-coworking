@@ -81,9 +81,11 @@ bash: `export HUB_DB_USER=postgres`.
 
 ### Tests
 
-The tests are integration tests against a running PostgreSQL. They use a separate
+Most tests are integration tests against a running PostgreSQL. They use a separate
 database, rebuilt from `sql/01_schema.sql` before every test, and refuse to wipe any
-database whose name does not end in `_test`.
+database whose name does not end in `_test`. Without `HUB_TEST_DB_URL` they are skipped,
+so `mvn test` still runs the unit tests, but `verify` then fails its coverage check: it
+requires 100% line and branch coverage of everything except the demo.
 
 ```bash
 createdb -U postgres hub_coworking_test

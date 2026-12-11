@@ -12,6 +12,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@RequiresTestDatabase
 class JdbcMemberRepositoryTest {
 
     private static final int UNKNOWN_ID = 999;
@@ -60,6 +61,16 @@ class JdbcMemberRepositoryTest {
         Optional<Member> result = sut.findByEmail("AMA@example.com");
 
         assertEquals(Optional.of(created), result);
+    }
+
+    @Test
+    void findByEmail_ReturnsEmpty_WhenNoMemberHasTheEmail() {
+        JdbcMemberRepository sut = newRepository();
+        sut.create(new NewMember(null, "Ama Mensah", "ama@example.com"));
+
+        Optional<Member> result = sut.findByEmail("kofi@example.com");
+
+        assertEquals(Optional.empty(), result);
     }
 
     @Test

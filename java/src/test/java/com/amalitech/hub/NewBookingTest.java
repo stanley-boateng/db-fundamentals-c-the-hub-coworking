@@ -25,4 +25,11 @@ class NewBookingTest {
 
         assertThrows(IllegalArgumentException.class, () -> new NewBooking(0, 1, hour));
     }
+
+    @Test
+    void constructor_Throws_WhenResourceIdBelowOne() {
+        LocalDateTime hour = LocalDateTime.of(2025, 3, 3, 10, 0);
+
+        assertThrows(IllegalArgumentException.class, () -> new NewBooking(1, 0, hour));
+    }
 }

@@ -12,6 +12,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@RequiresTestDatabase
 class JdbcBookingRepositoryTest {
 
     private static final int UNKNOWN_ID = 999;
