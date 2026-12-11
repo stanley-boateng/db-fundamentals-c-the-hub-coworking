@@ -34,6 +34,7 @@ ORDER BY total_ghs DESC, member;
 
 -- Q3: members who booked fewer room hours in February than their plan includes,
 -- including members with no bookings at all.
+-- The plan measured against is the one held on 2025-02-28 (today).
 WITH february_room_hours AS (
     SELECT b.member_id, count(*) AS booked_hours
     FROM booking b
@@ -64,6 +65,7 @@ ORDER BY unused_hours DESC, member;
 
 -- Q4: Zainab Musah's January and February invoices, each with the plan and price in force
 -- when it was raised, showing that her plan change explains the difference.
+-- Exported invoices have no issue date; it is assumed to be the last day of the month (I1).
 SELECT i.invoice_no,
        i.billing_month,
        i.issued_on,

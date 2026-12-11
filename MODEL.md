@@ -133,6 +133,7 @@ erDiagram
 | A member's email is unique, whatever its letter case | Unique key on a case-insensitive email column |
 | A note is about exactly one member or exactly one company | Check that exactly one of the two references is set |
 | An invoice's billing month is written as the first day of the month | Check that the date equals the start of its month |
+| An invoice is never issued before the month it bills has started | Check that the issue date is on or after the billing month |
 | A membership is billed at most once per month | Unique key on (membership, billing month) in Invoice |
 | Fees and invoice amounts are positive; included hours and the extra-hour rate are zero or more | Check constraints |
 | Every change to a booking, price or membership names the staff member who made it | Audit trigger refuses the change when no staff member is set |
@@ -295,3 +296,4 @@ against a real database) are recorded in the README.
 | A2 | The plan-change log says "Manager", a role rather than a person | Record the manager as a Staff member | Each change must point to a real person |
 | A3 | What does Staff store? | ID and name only | The brief only needs to know who made a change |
 | A4 | Which time zone? | Booking hours in local time; change times with time zone | Ghana is UTC+0 without daylight saving, but audit times should be unambiguous |
+| A5 | Can the audit trail itself be altered? | Yes, by anyone with write access to the database; the trigger guarantees every change is recorded, not that records stay untouched | Protecting it needs database roles and permissions, which the brief does not cover; the design rationale states this limit |
