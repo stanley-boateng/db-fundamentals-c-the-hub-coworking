@@ -164,7 +164,7 @@ DO $$
 DECLARE
     naa_february record;
 BEGIN
-    SELECT bs.* INTO naa_february
+    SELECT bs.room_hours_booked, bs.extra_room_hours, bs.amount_due_ghs INTO naa_february
     FROM billing_statement bs
     JOIN member m ON m.member_id = bs.member_id
     WHERE m.email = 'naa.dedei@example.com' AND bs.billing_month = '2025-02-01';
@@ -515,7 +515,7 @@ BEGIN
 
     UPDATE booking SET hour_starting = '2025-02-20 12:00' WHERE booking_id = check_booking_id;
 
-    SELECT * INTO recorded
+    SELECT changed_by, old_values, new_values INTO recorded
     FROM change_record
     WHERE table_name = 'booking' AND row_id = check_booking_id AND action = 'UPDATE';
 
@@ -583,7 +583,7 @@ BEGIN
                                INTERVAL '1 hour') AS hour_starting
     WHERE r.name = 'Room B';
 
-    SELECT * INTO march
+    SELECT room_hours_booked, extra_room_hours, extra_charge_ghs, amount_due_ghs INTO march
     FROM billing_statement
     WHERE member_id = check_member_id AND billing_month = '2025-03-01';
 
