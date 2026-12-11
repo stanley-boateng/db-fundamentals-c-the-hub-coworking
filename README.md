@@ -124,6 +124,11 @@ up by name is missing or not unique. It removes its own rows, but the audit rows
 
 - **Unchecked exceptions.** Callers cannot recover from most database failures, so they are
   not forced to catch them. The two outcomes a caller can act on have their own subtypes.
+  A taken email and a refused member delete (the member has bookings) stay plain
+  `DataAccessException` on purpose: nothing in this project reacts to them, and the brief's
+  rule to report is double booking. A sign-up screen would be the reason to add
+  `DuplicateEmailException`, mapped from constraint `member_email_unique` the way
+  `DoubleBookingException` is mapped.
 - **No logging framework.** The layer reports failures by exception, keeping the original
   cause and naming the operation and record ID, never personal data. Only the demo prints.
 - **Tests against a real database.** The rules worth testing live in the schema (unique
